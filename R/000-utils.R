@@ -12,7 +12,7 @@
 # =============================================================================
 
 # Versão exibida no app, nos relatórios e nos arquivos exportados
-GC_APP_VERSION <- "2.0.0"
+GC_APP_VERSION <- "2.1.0"
 
 `%||%` <- function(x, y) {
   if (is.null(x) || length(x) == 0L || all(is.na(x))) y else x

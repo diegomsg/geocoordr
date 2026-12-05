@@ -31,12 +31,16 @@ gc_export_table <- function(result, digits = 8) {
 }
 
 #' Lados do polígono com distância e azimute
+#'
+#' Quando a entrada é uma poligonal por distância e ângulo, acrescenta as
+#' colunas com o que foi informado no memorial (método, distância e ângulo),
+#' para conferência lado a lado com o calculado.
 gc_export_sides <- function(result) {
   sides <- result$polygon$sides
   if (is.null(sides) || !nrow(sides)) {
     return(data.frame())
   }
-  data.frame(
+  out <- data.frame(
     De = sides$de,
     Para = sides$para,
     `Distância (m)` = round(sides$distancia, 3),
@@ -44,6 +48,16 @@ gc_export_sides <- function(result) {
     check.names = FALSE,
     stringsAsFactors = FALSE
   )
+  legs <- result$traverse$legs %||% NULL
+  if (!is.null(legs) && nrow(legs)) {
+    chave_sides <- paste(sides$de, sides$para, sep = "\u001f")
+    chave_legs <- paste(legs$de, legs$para, sep = "\u001f")
+    pos <- match(chave_sides, chave_legs)
+    out$`Método` <- gc_traverse_method_label(legs$metodo[pos])
+    out$`Distância informada (m)` <- round(legs$distancia[pos], 3)
+    out$`Ângulo informado` <- legs$angulo_texto[pos]
+  }
+  out
 }
 
 #' Cabecalho de metadados com o CRS usado

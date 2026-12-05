@@ -47,3 +47,50 @@ test_that("o app completo monta e devolve resultado", {
     expect_match(faixa, "17,5816 ha|175.816")
   })
 })
+
+test_that("o app completo converte uma poligonal por distância e ângulo", {
+  skip_if_not(requireNamespace("DT", quietly = TRUE))
+
+  pasta <- getwd()
+  setwd(GC_ROOT)
+  on.exit(setwd(pasta), add = TRUE)
+
+  env <- new.env(parent = globalenv())
+  suppressWarnings(suppressMessages(
+    sys.source(file.path(GC_ROOT, "app.R"), envir = env)
+  ))
+
+  shiny::testServer(env$server, {
+    session$setInputs(
+      `input-tipo` = "traverse",
+      `input-coords` = gc_examples$poligonal,
+      `input-datum` = "SIRGAS2000",
+      `input-zona` = "",
+      `input-dec_sep` = "auto",
+      `input-ordem_utm` = "auto",
+      `input-ordem_geo` = "auto",
+      `input-angulo_ref` = "azimute",
+      `input-poligono` = TRUE
+    )
+    session$flushReact()
+
+    tabela <- output$`resultados-tabela`
+    expect_true(grepl("Método", tabela))
+    expect_true(grepl("Azimute", tabela))
+    expect_true(grepl("713550", tabela))
+
+    lados <- output$`resultados-lados`
+    expect_true(grepl("Ângulo informado", lados))
+    expect_true(grepl("Azimute calculado", lados))
+
+    fechamento <- paste(as.character(output$`resultados-fechamento_lados`),
+                        collapse = "")
+    expect_match(fechamento, "Fechamento da poligonal")
+
+    resumo <- paste(as.character(output$`resultados-resumo`), collapse = "")
+    expect_match(resumo, "Poligonal com 4 lados")
+
+    faixa <- paste(as.character(output$`resultados-faixa_resumo`), collapse = "")
+    expect_match(faixa, "17,5816 ha|175.816")
+  })
+})

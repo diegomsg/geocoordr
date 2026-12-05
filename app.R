@@ -12,6 +12,7 @@
 #   R/geo-math.R          projeção TM/UTM, ECEF e Helmert (R puro)
 #   R/parse-numbers.R     números brasileiros, ângulos, GMS
 #   R/parse-coordinates.R leitura de memoriais (linha por linha)
+#   R/parse-traverse.R    poligonal por distância e ângulo
 #   R/geometry.R          área, perímetro, lados, autointerseção
 #   R/validate.R          validações com mensagens descritivas
 #   R/convert.R           pipeline completo (gc_convert)
@@ -138,6 +139,7 @@ server <- function(input, output, session) {
       hemisphere = cfg$hemisphere,
       dec_sep = cfg$dec_sep,
       order = cfg$order,
+      angle_ref = cfg$angle_ref %||% "auto",
       output_zone = "auto",
       target_datum = "SIRGAS2000",
       polygon = cfg$polygon

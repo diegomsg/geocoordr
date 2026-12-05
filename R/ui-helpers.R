@@ -208,6 +208,14 @@ gc_examples <- list(
     "P3 23S 333650.10 7394950.50",
     "P4 23S 333287.92 7394950.50",
     sep = "\n"
+  ),
+  poligonal = paste(
+    "P1 24S 713110.66 8793023.16",
+    "P2 439,54 m 90°00'00\"",
+    "P3 400,00 m AZ 0°00'00\"",
+    "P4 439,54 m 270°00'00\"",
+    "P1 400,00 m 180°00'00\"",
+    sep = "\n"
   )
 )
 
@@ -223,7 +231,10 @@ gc_example_spec <- function(id) {
     gms = list(texto = gc_examples$gms, tipo = "geographic", datum = "SIRGAS2000",
                zona = "", dec_sep = "auto"),
     sad69 = list(texto = gc_examples$sad69, tipo = "utm", datum = "SAD69",
-                 zona = "", dec_sep = "auto")
+                 zona = "", dec_sep = "auto"),
+    poligonal = list(texto = gc_examples$poligonal, tipo = "traverse",
+                     datum = "SIRGAS2000", zona = "", dec_sep = "auto",
+                     angle_ref = "azimute")
   )
   specs[[id]] %||% specs$utm
 }
@@ -237,6 +248,7 @@ gc_example_buttons <- function(ns) {
     actionLink(ns("ex_utm_br"), "UTM (padrão brasileiro)", class = "gc-example-link"),
     actionLink(ns("ex_dd"), "Graus decimais", class = "gc-example-link"),
     actionLink(ns("ex_gms"), "GMS", class = "gc-example-link"),
-    actionLink(ns("ex_sad69"), "SAD 69", class = "gc-example-link")
+    actionLink(ns("ex_sad69"), "SAD 69", class = "gc-example-link"),
+    actionLink(ns("ex_poligonal"), "Poligonal", class = "gc-example-link")
   )
 }

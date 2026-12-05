@@ -23,18 +23,26 @@ mod_input_ui <- function(id) {
           inputId = ns("tipo"),
           label = NULL,
           choiceNames = list(
-            htmltools::tagList(shiny::icon("ruler-combined"), " UTM (metros)"),
-            htmltools::tagList(shiny::icon("globe"), " Graus (decimal ou GMS)"),
-            htmltools::tagList(shiny::icon("wand-magic-sparkles"), " Não sei")
+            htmltools::tagList(shiny::icon("ruler-combined"),
+                               htmltools::tags$span(title = "Coordenadas UTM em metros", " UTM")),
+            htmltools::tagList(shiny::icon("globe"),
+                               htmltools::tags$span(title = "Graus decimais ou graus/minutos/segundos", " Graus")),
+            htmltools::tagList(shiny::icon("route"),
+                               htmltools::tags$span(title = "Poligonal: primeiro ponto com coordenadas e os demais por distância e ângulo", " Poligonal")),
+            htmltools::tagList(shiny::icon("wand-magic-sparkles"),
+                               htmltools::tags$span(title = "Deixe o app detectar o formato", " Não sei"))
           ),
-          choiceValues = c("utm", "geographic", "auto"),
+          choiceValues = c("utm", "geographic", "traverse", "auto"),
           selected = "utm",
           justified = TRUE,
           size = "sm",
           status = "outline-secondary"
         ),
-        info = "tipo_utm",
-        help = "UTM: dois números grandes em metros (ex.: 713110.66 e 8793023.16). Graus: valores até 180, com °, vírgula decimal ou letras N/S/L/O."
+        info = "tipo_entrada",
+        help = paste0("UTM: dois números grandes em metros (ex.: 713110.66 e 8793023.16). ",
+                      "Graus: valores até 180, com °, vírgula decimal ou letras N/S/L/O. ",
+                      "Poligonal: primeiro vértice com coordenadas e os demais por ",
+                      "distância e ângulo (azimute, rumo ou ângulo da ré).")
       ),
 
       gc_field(
@@ -74,7 +82,7 @@ mod_input_ui <- function(id) {
           help = "Está impresso no memorial ou na ART do levantamento."
         ),
         shiny::conditionalPanel(
-          condition = "input.tipo === 'utm'",
+          condition = "input.tipo === 'utm' || input.tipo === 'traverse'",
           ns = ns,
           gc_field(
             "Zona UTM (fuso)",
@@ -93,13 +101,46 @@ mod_input_ui <- function(id) {
         )
       ),
 
+      shiny::conditionalPanel(
+        condition = "input.tipo === 'traverse'",
+        ns = ns,
+        gc_field(
+          "Ângulos dos lados",
+          shiny::selectInput(
+            ns("angulo_ref"), label = NULL,
+            choices = c(
+              "Detectar automaticamente" = "auto",
+              "Azimute (a partir do Norte, 0° a 360°)" = "azimute",
+              "Rumo (0° a 90° com quadrante NE/SE/SO/NO)" = "rumo",
+              "Ângulo horizontal com visada de ré" = "angulo_re",
+              "Deflexão (a partir do prolongamento)" = "deflexao"
+            ),
+            selected = "auto",
+            width = "100%"
+          ),
+          info = "poligonal_angulos",
+          help = paste0("Na poligonal, a primeira linha traz o primeiro vértice ",
+                        "(UTM ou graus) e cada linha seguinte traz distância e ângulo: ",
+                        "P2 439,54 m 90°00'00\". A ré é a direção do vértice anterior.")
+        ),
+        htmltools::tags$div(
+          class = "gc-help",
+          shiny::icon("circle-info"),
+          " Exemplo de linhas: ",
+          htmltools::tags$code("P2 100,00 m 45°30' NE"),
+          " (rumo), ",
+          htmltools::tags$code("P2 100,00 m RÉ 120°30'"),
+          " (ângulo desde a ré)."
+        )
+      ),
+
       bslib::accordion(
         open = FALSE,
         bslib::accordion_panel(
           value = "avancado",
           title = htmltools::tagList(shiny::icon("sliders"), " Opções avançadas"),
           shiny::conditionalPanel(
-            condition = "input.tipo === 'utm'",
+            condition = "input.tipo === 'utm' || input.tipo === 'traverse'",
             ns = ns,
             gc_field(
               "Ordem dos valores",
@@ -116,7 +157,7 @@ mod_input_ui <- function(id) {
             )
           ),
           shiny::conditionalPanel(
-            condition = "input.tipo !== 'utm'",
+            condition = "input.tipo !== 'utm' && input.tipo !== 'traverse'",
             ns = ns,
             gc_field(
               "Ordem dos valores",
@@ -205,11 +246,13 @@ mod_input_server <- function(id) {
       shinyWidgets::updateRadioGroupButtons(session, "tipo", selected = spec$tipo)
       shiny::updateSelectInput(session, "datum", selected = spec$datum)
       shiny::updateSelectInput(session, "zona", selected = spec$zona)
+      shiny::updateSelectInput(session, "angulo_ref",
+                               selected = spec$angle_ref %||% "auto")
       shinyWidgets::updateRadioGroupButtons(session, "dec_sep",
                                             selected = spec$dec_sep)
     }
 
-    for (id in c("utm", "utm_br", "dd", "gms", "sad69")) {
+    for (id in c("utm", "utm_br", "dd", "gms", "sad69", "poligonal")) {
       local({
         exemplo_id <- id
         shiny::observeEvent(input[[paste0("ex_", exemplo_id)]],
@@ -236,6 +279,7 @@ mod_input_server <- function(id) {
       ordem <- switch(
         tipo,
         utm = input$ordem_utm %||% "auto",
+        traverse = input$ordem_utm %||% "auto",
         geographic = input$ordem_geo %||% "auto",
         auto = input$ordem_geo %||% "auto",
         "auto"
@@ -248,6 +292,7 @@ mod_input_server <- function(id) {
         hemisphere = z$hemisphere,
         dec_sep = input$dec_sep %||% "auto",
         order = ordem %||% "auto",
+        angle_ref = input$angulo_ref %||% "auto",
         polygon = isTRUE(input$poligono)
       )
     })

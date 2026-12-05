@@ -137,6 +137,15 @@
 }
 
 /* --------------------------------------------------------- entrada -------- */
+/* o seletor de tipo tem quatro opções: quebra em duas linhas em telas estreitas */
+.gc-input-card .btn-group {
+  flex-wrap: wrap;
+}
+
+.gc-input-card .btn-group > .btn {
+  white-space: nowrap;
+}
+
 .gc-input-card textarea.form-control {
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   font-size: 0.85rem;

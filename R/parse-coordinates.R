@@ -32,6 +32,11 @@ gc_points_template <- function() {
     zona = integer(),
     hemisferio = character(),
     datum = character(),
+    # preenchidos só na entrada por poligonal (distância e ângulo)
+    metodo = character(),
+    distancia = numeric(),
+    angulo = numeric(),
+    azimute = numeric(),
     stringsAsFactors = FALSE
   )
 }
@@ -602,13 +607,16 @@ gc_parse_number_value <- function(tk, dec_sep) {
 #' @param dec_sep separador decimal ("auto", "." ou ",").
 #' @param order ordem dos eixos ("auto", "EN"/"NE" para UTM,
 #'   "latlon"/"lonlat" para geográfico).
+#' @param angle_ref tipo de ângulo padrão da poligonal ("auto", "azimute",
+#'   "rumo", "angulo_re" ou "deflexao").
 gc_parse_coordinates <- function(text,
-                                 type = c("utm", "geographic", "auto"),
+                                 type = c("utm", "geographic", "auto", "traverse"),
                                  datum = "SIRGAS2000",
                                  zone = NA_integer_,
                                  hemisphere = NA_character_,
                                  dec_sep = "auto",
-                                 order = "auto") {
+                                 order = "auto",
+                                 angle_ref = "auto") {
   type <- match.arg(type)
   key <- gc_datum_key(datum)
   if (is.na(key)) {
@@ -636,6 +644,24 @@ gc_parse_coordinates <- function(text,
     zone <- as.integer(zone)
   } else {
     zone <- NA_integer_
+  }
+
+  # o modo automático reconhece a poligonal por distância e ângulo antes de
+  # tentar a leitura linha a linha de coordenadas
+  if (identical(type, "auto") && gc_looks_like_traverse(text, dec_sep = dec_sep)) {
+    type <- "traverse"
+  }
+
+  if (identical(type, "traverse")) {
+    res <- gc_parse_traverse(
+      text = text, datum = datum, zone = zone, hemisphere = hemisphere,
+      dec_sep = dec_sep, order = order, angle_ref = angle_ref
+    )
+    return(list(
+      points = res$points,
+      issues = res$issues,
+      traverse = res$traverse
+    ))
   }
 
   lines <- gc_lines(text)
@@ -688,7 +714,7 @@ gc_parse_coordinates <- function(text,
     points$ponto <- make.unique(labels)
   }
 
-  list(points = points, issues = issues)
+  list(points = points, issues = issues, traverse = NULL)
 }
 
 # -----------------------------------------------------------------------------
@@ -744,11 +770,18 @@ gc_rows_to_points <- function(rows) {
   out <- vector("list", length(modelo))
   names(out) <- names(modelo)
   for (nm in names(modelo)) {
-    col <- unlist(lapply(rows, .subset2, nm), use.names = FALSE)
-    if (is.null(col)) {
-      col <- modelo[[nm]][0]
+    proto <- modelo[[nm]]
+    pega <- function(r) {
+      v <- r[[nm]]
+      if (is.null(v) || !length(v)) NA else v[[1]]
     }
-    out[[nm]] <- col
+    out[[nm]] <- if (is.character(proto)) {
+      vapply(rows, function(r) as.character(pega(r)), character(1))
+    } else if (is.integer(proto)) {
+      vapply(rows, function(r) as.integer(pega(r)), integer(1))
+    } else {
+      vapply(rows, function(r) as.numeric(pega(r)), numeric(1))
+    }
   }
   class(out) <- "data.frame"
   attr(out, "row.names") <- .set_row_names(n)

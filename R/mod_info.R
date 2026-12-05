@@ -25,7 +25,8 @@ pg_ajuda <- function() {
           htmltools::tags$ol(
             htmltools::tags$li(
               htmltools::tags$strong("Diga o que você tem: "),
-              "coordenadas UTM (metros) ou geográficas (graus decimais ou GMS).",
+              "coordenadas UTM (metros), geográficas (graus decimais ou GMS) ou uma ",
+              "poligonal por distância e ângulo.",
               "Se não souber, escolha ", htmltools::tags$em("Não sei"), " e o app detecta."
             ),
             htmltools::tags$li(
@@ -76,6 +77,33 @@ pg_ajuda <- function() {
               "15°47'38\"S, 47°52'58\"O",
               sep = "\n"
             )
+          ),
+
+          htmltools::tags$h4("Poligonal por distância e ângulo"),
+          htmltools::tags$p(
+            "A primeira linha traz o primeiro vértice com coordenadas absolutas ",
+            "(UTM ou graus). Cada linha seguinte traz a distância e o ângulo até o ",
+            "próximo vértice. O tipo de ângulo pode ser azimute, rumo, ângulo ",
+            "horizontal medido a partir da visada de ré ou deflexão — o app detecta ",
+            "pelos símbolos e pelo quadrante, e você pode fixar o tipo no painel."
+          ),
+          htmltools::tags$pre(
+            class = "gc-format-list",
+            paste(
+              "P1 24S 713110.66 8793023.16",
+              "P2 439,54 m 90°00'00\"          (azimute)",
+              "P3 400,00 m AZ 0°00'00\"",
+              "P4 439,54 m R 90° NO             (rumo: noroeste)",
+              "P1 400,00 m RÉ 90°               (ângulo desde a visada de ré)",
+              sep = "\n"
+            )
+          ),
+          htmltools::tags$p(
+            class = "gc-help",
+            "No primeiro vértice não existe ré. Informe a direção dela na própria ",
+            "linha (ex.: P1 ... ré 270°) ou use um azimute/rumo no primeiro lado. ",
+            "Se o último lado volta ao primeiro vértice (mesmo rótulo), o app calcula ",
+            "o erro de fechamento."
           ),
 
           htmltools::tags$h4("O que acontece com os dados"),

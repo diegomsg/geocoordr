@@ -16,6 +16,18 @@ gc_info_registry <- list(
     link = "https://www.gov.br/incra/pt-br/assuntos/governanca-fundiaria/Manual_Tecnico_de_Georreferenciamento_2_Edicao.pdf",
     link_label = "Manual Técnico para Georreferenciamento (INCRA, 2022)"
   ),
+  tipo_entrada = list(
+    title = "Qual formato escolher?",
+    text = paste0(
+      "UTM: pares de coordenadas em metros com zona e hemisfério. Graus: latitude ",
+      "e longitude em graus decimais ou GMS. Poligonal: apenas o primeiro vértice ",
+      "tem coordenadas; os demais vêm por distância e ângulo (azimute, rumo, ",
+      "ângulo da ré ou deflexão). Em dúvida, use 'Não sei' — o app procura o ",
+      "formato no texto."
+    ),
+    link = "https://www.gov.br/incra/pt-br/assuntos/governanca-fundiaria/Manual_Tecnico_de_Georreferenciamento_2_Edicao.pdf",
+    link_label = "INCRA — Manual Técnico para Georreferenciamento"
+  ),
   tipo_utm = list(
     title = "Coordenadas UTM",
     text = paste0(
@@ -118,6 +130,38 @@ gc_info_registry <- list(
     ),
     link = "https://epsg.io/31983",
     link_label = "EPSG — convenção de eixos (E, N)"
+  ),
+  tipo_poligonal = list(
+    title = "Poligonal por distância e ângulo",
+    text = paste0(
+      "Formato em que o memorial traz o primeiro vértice com coordenadas (UTM ou ",
+      "graus) e os demais por caminhamento: distância e ângulo de cada lado. ",
+      "O app calcula as coordenadas dos vértices seguintes e confere o fechamento."
+    ),
+    link = "https://www.gov.br/incra/pt-br/assuntos/governanca-fundiaria/Manual_Tecnico_de_Georreferenciamento_2_Edicao.pdf",
+    link_label = "INCRA — Manual Técnico (caminhamento e poligonais)"
+  ),
+  poligonal_angulos = list(
+    title = "Tipo de ângulo da poligonal",
+    text = paste0(
+      "Azimute: medido do Norte, no sentido horário (0° a 360°). Rumo: 0° a 90° ",
+      "com quadrante NE, SE, SO ou NO. Ângulo da ré: medido a partir da visada ",
+      "de ré (a direção do vértice anterior), no sentido horário. Deflexão: ",
+      "ângulo a partir do prolongamento do lado anterior."
+    ),
+    link = "https://www.gov.br/incra/pt-br/assuntos/governanca-fundiaria/Manual_Tecnico_de_Georreferenciamento_2_Edicao.pdf",
+    link_label = "INCRA — Manual Técnico (azimutes, rumos e ângulos)"
+  ),
+  visada_re = list(
+    title = "Visada de ré",
+    text = paste0(
+      "É a mira no vértice anterior (de onde o levantamento veio). O ângulo ",
+      "horizontal é contado a partir dela até o próximo vértice. No primeiro ",
+      "vértice não existe ré: informe a direção dela (ex.: ré 270°) ou o azimute ",
+      "do primeiro lado."
+    ),
+    link = "https://www.gov.br/incra/pt-br/assuntos/governanca-fundiaria/Manual_Tecnico_de_Georreferenciamento_2_Edicao.pdf",
+    link_label = "INCRA — Manual Técnico (orientação e visadas)"
   ),
   separador = list(
     title = "Separador decimal",

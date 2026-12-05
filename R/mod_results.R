@@ -58,7 +58,8 @@ mod_results_ui <- function(id, selected = "Tabela") {
             class = "gc-help", style = "margin: .5rem 0;",
             "Distâncias e azimutes no plano UTM, na ordem em que os vértices foram informados."
           ),
-          DT::DTOutput(ns("lados"))
+          DT::DTOutput(ns("lados")),
+          shiny::uiOutput(ns("fechamento_lados"))
         ),
         bslib::nav_panel(
           title = "Verificações", icon = shiny::icon("clipboard-check"),
@@ -150,19 +151,30 @@ mod_results_server <- function(id, result) {
       pts <- res$points
       dados <- data.frame(
         Ponto = pts$ponto,
-        Latitude = round(pts$lat, 8),
-        Longitude = round(pts$lon, 8),
-        `Lat. (GMS)` = pts$lat_dms,
-        `Long. (GMS)` = pts$lon_dms,
-        `E (m)` = round(pts$e, 3),
-        `N (m)` = round(pts$n, 3),
-        Zona = paste0(ifelse(is.na(pts$zona), "", pts$zona),
-                      ifelse(is.na(pts$hemisferio), "", pts$hemisferio)),
-        Datum = gc_datum(pts$datum_entrada[1])$short,
         check.names = FALSE,
         stringsAsFactors = FALSE
       )
-      DT::datatable(
+      if (!is.null(res$traverse)) {
+        dados$`Método` <- gc_traverse_method_label(pts$metodo)
+        dados$`Distância informada (m)` <- round(pts$distancia, 3)
+      }
+      dados <- cbind(
+        dados,
+        data.frame(
+          Latitude = round(pts$lat, 8),
+          Longitude = round(pts$lon, 8),
+          `Lat. (GMS)` = pts$lat_dms,
+          `Long. (GMS)` = pts$lon_dms,
+          `E (m)` = round(pts$e, 3),
+          `N (m)` = round(pts$n, 3),
+          Zona = paste0(ifelse(is.na(pts$zona), "", pts$zona),
+                        ifelse(is.na(pts$hemisferio), "", pts$hemisferio)),
+          Datum = gc_datum(pts$datum_entrada[1])$short,
+          check.names = FALSE,
+          stringsAsFactors = FALSE
+        )
+      )
+      tabela <- DT::datatable(
         dados,
         rownames = FALSE,
         class = "compact stripe hover nowrap",
@@ -179,19 +191,57 @@ mod_results_server <- function(id, result) {
           ),
           language = gc_dt_language
         )
-      ) |>
-        DT::formatCurrency(columns = c("Latitude", "Longitude"), currency = "",
-                           interval = 3, mark = ".", dec.mark = ",", digits = 8) |>
-        DT::formatCurrency(columns = c("E (m)", "N (m)"), currency = "",
-                           interval = 3, mark = ".", dec.mark = ",", digits = 3)
+      )
+      tabela <- DT::formatCurrency(tabela, columns = c("Latitude", "Longitude"),
+                                   currency = "", interval = 3, mark = ".",
+                                   dec.mark = ",", digits = 8)
+      tabela <- DT::formatCurrency(tabela, columns = c("E (m)", "N (m)"),
+                                   currency = "", interval = 3, mark = ".",
+                                   dec.mark = ",", digits = 3)
+      if (!is.null(res$traverse)) {
+        tabela <- DT::formatCurrency(tabela, columns = "Distância informada (m)",
+                                     currency = "", interval = 3, mark = ".",
+                                     dec.mark = ",", digits = 3)
+      }
+      tabela
     }, server = FALSE)
 
     # -------------------------------------------------------------- lados ---
     output$lados <- DT::renderDT({
       res <- result()
-      if (is.null(res) || !nrow(res$polygon$sides)) {
+      if (is.null(res) || (!nrow(res$polygon$sides) && is.null(res$traverse))) {
         return(gc_empty_dt("Sem lados: informe 3 ou mais pontos e feche o polígono."))
       }
+
+      if (!is.null(res$traverse) && nrow(res$traverse$legs)) {
+        legs <- res$traverse$legs
+        dados <- data.frame(
+          De = legs$de,
+          Para = legs$para,
+          `Método` = gc_traverse_method_label(legs$metodo),
+          `Distância informada (m)` = round(legs$distancia, 3),
+          `Ângulo informado` = legs$angulo_texto,
+          `Azimute calculado (°)` = round(legs$azimute, 4),
+          check.names = FALSE,
+          stringsAsFactors = FALSE
+        )
+        return(
+          DT::datatable(
+            dados,
+            rownames = FALSE,
+            class = "compact stripe hover",
+            options = list(
+              pageLength = 15, dom = "frtip", scrollX = TRUE,
+              language = gc_dt_language
+            )
+          ) |>
+            DT::formatCurrency(columns = "Distância informada (m)", currency = "",
+                               interval = 3, mark = ".", dec.mark = ",", digits = 3) |>
+            DT::formatCurrency(columns = "Azimute calculado (°)", currency = "",
+                               interval = 3, mark = ".", dec.mark = ",", digits = 4)
+        )
+      }
+
       sides <- res$polygon$sides
       dados <- data.frame(
         De = sides$de,
@@ -213,6 +263,51 @@ mod_results_server <- function(id, result) {
                            mark = ".", dec.mark = ",", digits = 3) |>
         DT::formatCurrency(columns = "Azimute (°)", currency = "", interval = 3,
                            mark = ".", dec.mark = ",", digits = 2)
+    })
+
+    output$fechamento_lados <- shiny::renderUI({
+      res <- result()
+      if (is.null(res) || is.null(res$traverse)) {
+        return(NULL)
+      }
+      f <- res$traverse$fechamento
+      if (is.null(f)) {
+        return(htmltools::tags$div(
+          class = "gc-issue gc-issue--dica",
+          gc_issue_icon("dica"),
+          htmltools::tags$div(
+            class = "gc-issue-head",
+            htmltools::tags$span(class = "gc-issue-title", "Fechamento não conferido"),
+            htmltools::tags$span(paste0("primeiro vértice: ", res$traverse$primeiro$ponto))
+          ),
+          htmltools::tags$div(
+            class = "gc-issue-message",
+            "Repita o primeiro vértice como última linha (com distância e ângulo) ",
+            "para que o app calcule o erro de fechamento da poligonal."
+          )
+        ))
+      }
+      nivel <- if (f$linear > 1) "aviso" else "ok"
+      valor <- if (f$linear < 1e-9) {
+        "erro linear nulo"
+      } else {
+        paste0(gc_fmt_num(f$linear, 3), " m (1:",
+               gc_fmt_num(f$relativo, 0), ")")
+      }
+      htmltools::tags$div(
+        class = paste0("gc-issue ", if (nivel == "aviso") "gc-issue--aviso" else "gc-issue--ok"),
+        gc_issue_icon(if (nivel == "aviso") "aviso" else "dica"),
+        htmltools::tags$div(
+          class = "gc-issue-head",
+          htmltools::tags$span(class = "gc-issue-title", "Fechamento da poligonal"),
+          htmltools::tags$span(class = "gc-issue-line", valor)
+        ),
+        htmltools::tags$div(
+          class = "gc-issue-message",
+          paste0("O último lado volta ao vértice ", f$ponto, " (perímetro ",
+                 gc_fmt_num(f$perimetro, 2), " m).")
+        )
+      )
     })
 
     # ------------------------------------------------------------- resumo ---
@@ -243,6 +338,23 @@ mod_results_server <- function(id, result) {
         c("Maior lado", if (isTRUE(s$polygon)) paste0(gc_fmt_num(s$max_side_m, 2), " m") else "—"),
         c("Cruzamentos entre lados", as.character(s$self_intersections))
       )
+      if (isTRUE(s$poligonal)) {
+        linhas <- append(linhas, list(
+          c("Entrada", paste0("Poligonal com ", s$poligonal_lados,
+                              " lados por distância e ângulo")),
+          c("Fechamento",
+            if (isTRUE(s$poligonal_fechada)) {
+              if (is.finite(s$fechamento_m) && s$fechamento_m < 1e-9) {
+                "erro linear nulo"
+              } else {
+                paste0(gc_fmt_num(s$fechamento_m, 3), " m (1:",
+                       gc_fmt_num(s$fechamento_relativo, 0), ")")
+              }
+            } else {
+              "não conferido (a poligonal não retorna ao primeiro vértice)"
+            })
+        ), after = 2L)
+      }
       tabela <- htmltools::tags$table(
         class = "gc-kv",
         htmltools::tags$tbody(
@@ -315,6 +427,21 @@ mod_results_server <- function(id, result) {
         c("Fator de escala UTM (centro)", gc_fmt(s$scale_factor, 8, dec = ".")),
         c("Versão", GC_APP_VERSION)
       )
+      if (isTRUE(s$poligonal)) {
+        linhas <- append(linhas, list(
+          c("Caminho da poligonal",
+            paste0("primeiro vértice absoluto -> projeção UTM -> E/N acumulados ",
+                   "por distância e azimute (azimute = ré + ângulo, rumo convertido, ",
+                   "deflexão somada ao lado anterior)")),
+          c("Tipo de ângulo escolhido", res$meta$angle_ref %||% "auto"),
+          c("Fechamento",
+            if (isTRUE(s$poligonal_fechada)) {
+              paste0(gc_fmt(s$fechamento_m, 3, dec = "."), " m")
+            } else {
+              "não conferido"
+            })
+        ), after = 1L)
+      }
       htmltools::tags$table(
         class = "gc-kv",
         htmltools::tags$tbody(
@@ -331,7 +458,7 @@ mod_results_server <- function(id, result) {
     # as abas escondidas continuam sendo calculadas: ao clicar, o conteúdo já
     # está pronto (nada de tela em branco esperando o servidor)
     for (saida in c("faixa_resumo", "tabela", "resumo", "lados",
-                    "verificacoes", "tecnico")) {
+                    "fechamento_lados", "verificacoes", "tecnico")) {
       shiny::outputOptions(output, saida, suspendWhenHidden = FALSE)
     }
 

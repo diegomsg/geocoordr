@@ -17,10 +17,10 @@ nada em silêncio e devolve mensagens de erro que dizem **onde** está o problem
 
 | Etapa | Descrição |
 |---|---|
-| **Entrada** | UTM (E, N + zona + hemisfério) ou geográficas em graus decimais ou graus/minutos/segundos, em vários formatos de escrita |
+| **Entrada** | UTM (E, N + zona + hemisfério), geográficas em graus decimais ou graus/minutos/segundos, ou poligonal por distância e ângulo (primeiro vértice com coordenadas e os demais por azimute, rumo, ângulo da ré ou deflexão) |
 | **Datum** | SIRGAS 2000, WGS 84, SAD 69, SAD 69(96), Córrego Alegre 1970-72 e Córrego Alegre 1961 |
 | **Cálculo** | UTM → geográfico → transformação de datum → UTM SIRGAS 2000 |
-| **Saída** | Tabela, mapa, resumo (área, perímetro, centro, zona, EPSG), lados (distância e azimute) e verificações |
+| **Saída** | Tabela, mapa, resumo (área, perímetro, centro, zona, EPSG), lados (distância e azimute), fechamento da poligonal e verificações |
 | **Exportação** | CSV (Excel brasileiro e internacional), GeoJSON, KML, lados, relatório técnico, GeoPackage e Shapefile (com `sf`) |
 
 ### Formatos de entrada aceitos
@@ -56,6 +56,35 @@ Graus, minutos e segundos:
 Rótulos (`P1`, `V-01`, `Vértice 3:`, `M1`) são reconhecidos e preservados.
 Separadores decimais: ponto, vírgula e ponto de milhar (`713.110,66`) — sempre com
 aviso quando há ambiguidade.
+
+### Poligonal por distância e ângulo
+
+A primeira linha traz o **primeiro vértice com coordenadas absolutas** (UTM ou
+graus). Cada linha seguinte descreve um lado do caminhamento:
+
+```
+P1 24S 713110.66 8793023.16
+P2 439,54 m 90°00'00"            # distância e azimute
+P3 400,00 m AZ 0°00'00"
+P4 439,54 m R 90° NO             # rumo (quadrante NE/SE/SO/NO)
+P1 400,00 m RÉ 90°               # ângulo horizontal medido a partir da visada de ré
+```
+
+O tipo de ângulo pode ser fixado no painel ou detectado linha a linha pelos
+símbolos/marcadores:
+
+| Ângulo | Como escrever | Referência |
+|---|---|---|
+| Azimute | `45°30'`, `45,5`, `AZ 45°` | Norte, sentido horário (0°–360°) |
+| Rumo | `45° NE`, `R 45° NO`, `N 45° E` | Norte/Sul com quadrante (0°–90°) |
+| Ângulo da ré | `RÉ 120°30'`, `ÂNGULO 120°` | visada de ré (vértice anterior), horário |
+| Deflexão | `DEF 12°30' D`, `12°30' E` | prolongamento do lado anterior |
+
+No primeiro vértice não existe ré: informe a direção dela (`ré 270°`, na própria
+linha ou em uma linha antes) ou use um azimute/rumo no primeiro lado. Se o último
+lado volta ao primeiro vértice (mesmo rótulo), o app calcula o **erro de
+fechamento** e mostra 1:N. Distâncias e azimutes são somados no plano UTM, como
+nos memoriais.
 
 ## Instalação
 
@@ -93,10 +122,12 @@ rsconnect::deployApp()
 Rscript tests/testthat.R
 ```
 
-851 asserções cobrem:
+965 asserções cobrem:
 
 - leitura de números (vírgula/ponto/milhar), ângulos e GMS;
 - leitura de memoriais linha por linha, com todos os formatos e todos os erros;
+- poligonal por distância e ângulo: azimutes, rumos, ângulo da ré, deflexão,
+  detecção automática do formato, fechamento e exportação dos lados informados;
 - projeção UTM e transformação de datum **comparadas com o PROJ** (valores
   congelados em `tests/fixtures/proj-reference.csv`, gerados por
   `data-raw/gerar-fixtures-proj.R`);
@@ -128,6 +159,7 @@ R/crs.R                    # elipsóides, data, EPSG, zonas UTM
 R/geo-math.R               # Transversa de Mercator, ECEF, Helmert (R puro)
 R/parse-numbers.R          # números pt-BR, ângulos, GMS
 R/parse-coordinates.R      # leitura de memoriais (linha por linha)
+R/parse-traverse.R         # poligonal por distância e ângulo (azimute, rumo, ré, deflexão)
 R/geometry.R               # área, perímetro, lados, autointerseção
 R/validate.R               # validações com mensagens descritivas
 R/convert.R                # pipeline completo: gc_convert()

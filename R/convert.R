@@ -15,7 +15,8 @@ gc_empty_result <- function(issues, datum, target_datum, t0 = Sys.time()) {
     polygon = list(x = numeric(), y = numeric(), lon = numeric(), lat = numeric(),
                    closed = FALSE, area_m2 = NA_real_, perimeter_m = NA_real_,
                    sides = data.frame(), self_intersections = data.frame()),
-    summary = list(n = 0L),
+    summary = list(n = 0L, poligonal = FALSE),
+    traverse = NULL,
     meta = list(datum_entrada = datum, datum_saida = target_datum,
                 elapsed = as.numeric(difftime(Sys.time(), t0, units = "secs")))
   )
@@ -24,23 +25,27 @@ gc_empty_result <- function(issues, datum, target_datum, t0 = Sys.time()) {
 #' Converte o texto de entrada em coordenadas prontas para uso
 #'
 #' @param text texto colado pelo usuário (uma coordenada por linha).
-#' @param type "utm", "geographic" ou "auto".
+#' @param type "utm", "geographic", "traverse" (poligonal por distância e
+#'   ângulo) ou "auto".
 #' @param datum datum das coordenadas de entrada.
 #' @param zone zona UTM padrão (quando o texto não traz a zona).
 #' @param hemisphere hemisfério padrão.
 #' @param dec_sep separador decimal ("auto", "." ou ",").
 #' @param order ordem dos eixos ("auto", "EN"/"NE", "latlon"/"lonlat").
+#' @param angle_ref tipo de ângulo padrão da poligonal ("auto", "azimute",
+#'   "rumo", "angulo_re" ou "deflexao").
 #' @param output_zone "auto", "same" (mesma da entrada) ou número da zona.
 #' @param target_datum datum de saída (padrão SIRGAS 2000).
 #' @param polygon fechar polígono?
 #' @param digits casas decimais nas coordenadas de saída.
 gc_convert <- function(text,
-                       type = c("utm", "geographic", "auto"),
+                       type = c("utm", "geographic", "auto", "traverse"),
                        datum = "SIRGAS2000",
                        zone = NA,
                        hemisphere = NA,
                        dec_sep = "auto",
                        order = "auto",
+                       angle_ref = "auto",
                        output_zone = "auto",
                        target_datum = "SIRGAS2000",
                        polygon = TRUE,
@@ -50,7 +55,8 @@ gc_convert <- function(text,
 
   parsed <- gc_parse_coordinates(
     text = text, type = type, datum = datum, zone = zone,
-    hemisphere = hemisphere, dec_sep = dec_sep, order = order
+    hemisphere = hemisphere, dec_sep = dec_sep, order = order,
+    angle_ref = angle_ref
   )
   issues <- parsed$issues
   pts <- parsed$points
@@ -111,11 +117,15 @@ gc_convert <- function(text,
     NA_integer_
   }
   zone_out <- NA_integer_
+  zona_poligonal <- parsed$traverse$zona %||% NA_integer_
   if (is.character(output_zone) && output_zone %in% c("auto", "same")) {
     zones_in <- unique(stats::na.omit(pts$zona_entrada))
-    # mantém a zona do documento apenas quando todos os pontos são UTM e
-    # compartilham a mesma zona; caso contrário usa a zona da área
-    if (all(is_utm) && length(zones_in) == 1L) {
+    # a poligonal é calculada numa zona única: é ela que deve sair no resultado
+    if (!is.na(zona_poligonal)) {
+      zone_out <- as.integer(zona_poligonal)
+    } else if (all(is_utm) && length(zones_in) == 1L) {
+      # mantém a zona do documento apenas quando todos os pontos são UTM e
+      # compartilham a mesma zona; caso contrário usa a zona da área
       zone_out <- as.integer(zones_in)
     } else {
       zone_out <- zone_centro
@@ -203,12 +213,16 @@ gc_convert <- function(text,
       poly$self_intersections <- gc_find_self_intersections(x, y)
     }
     if (ring$added) {
-      issues <- gc_issues(issues, gc_tip(
-        code = "poligono_fechado",
-        title = "Polígono fechado automaticamente",
-        message = "O último vértice foi ligado ao primeiro para fechar o polígono.",
-        hint = "Se o memorial já termina repetindo o primeiro vértice, nada a fazer."
-      ))
+      # na poligonal com lado de fechamento o anel já foi conferido: avisar
+      # "fechado automaticamente" só confundiria
+      if (is.null(parsed$traverse$fechamento)) {
+        issues <- gc_issues(issues, gc_tip(
+          code = "poligono_fechado",
+          title = "Polígono fechado automaticamente",
+          message = "O último vértice foi ligado ao primeiro para fechar o polígono.",
+          hint = "Se o memorial já termina repetindo o primeiro vértice, nada a fazer."
+        ))
+      }
     }
     issues <- gc_issues(issues, gc_validate_polygon(x, y, labels))
   }
@@ -246,6 +260,19 @@ gc_convert <- function(text,
     max_side_m = if (nrow(sides)) max(sides$distancia, na.rm = TRUE) else NA_real_,
     self_intersections = nrow(poly$self_intersections),
     polygon = isTRUE(polygon) && nrow(pts) >= 3L,
+    poligonal = !is.null(parsed$traverse),
+    poligonal_lados = if (!is.null(parsed$traverse)) parsed$traverse$n_lados else 0L,
+    fechamento_m = if (!is.null(parsed$traverse$fechamento)) {
+      parsed$traverse$fechamento$linear
+    } else {
+      NA_real_
+    },
+    fechamento_relativo = if (!is.null(parsed$traverse$fechamento)) {
+      parsed$traverse$fechamento$relativo
+    } else {
+      NA_real_
+    },
+    poligonal_fechada = !is.null(parsed$traverse$fechamento),
     elapsed = as.numeric(difftime(Sys.time(), t0, units = "secs"))
   )
 
@@ -255,6 +282,7 @@ gc_convert <- function(text,
     issues = issues,
     polygon = poly,
     summary = summary,
+    traverse = parsed$traverse,
     meta = list(
       datum_entrada = datum,
       datum_saida = target_datum,
@@ -265,6 +293,7 @@ gc_convert <- function(text,
       type = type,
       dec_sep = dec_sep,
       order = order,
+      angle_ref = angle_ref,
       digits = digits,
       elapsed = summary$elapsed
     )
@@ -286,7 +315,11 @@ gc_result_text <- function(result) {
     paste0("Centro: ", gc_fmt(s$centroid["lat"], 6, dec = "."), "°, ",
            gc_fmt(s$centroid["lon"], 6, dec = "."), "°"),
     if (isTRUE(s$polygon)) paste0("Área: ", gc_fmt_area(s$area_m2)),
-    if (isTRUE(s$polygon)) paste0("Perímetro: ", gc_fmt_num(s$perimeter_m, 2), " m")
+    if (isTRUE(s$polygon)) paste0("Perímetro: ", gc_fmt_num(s$perimeter_m, 2), " m"),
+    if (isTRUE(s$poligonal)) paste0("Poligonal: ", s$poligonal_lados, " lados por distância e ângulo"),
+    if (isTRUE(s$poligonal_fechada)) {
+      paste0("Fechamento: ", gc_fmt_num(s$fechamento_m, 3), " m")
+    }
   )
   paste(out[!vapply(out, is.null, logical(1))], collapse = "\n")
 }
