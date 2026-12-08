@@ -482,3 +482,40 @@ test_that("rótulo numérico do primeiro vértice não vira zona UTM", {
   expect_equal(p$points$zona[1], 24L)
   expect_equal(p$points$e[1], 705247.2814, tolerance = 1e-4)
 })
+
+test_that("issue #4: poligonal colada de planilha sem tabulação é lida", {
+  com_tab <- paste(
+    "1\t705247,2814\t8796163,0564",
+    "2\t355,920\t266° 18' 28\"",
+    "3\t20,080\t351° 16' 46\"",
+    "4\t355,930\t86° 17' 01\"",
+    sep = "\n"
+  )
+  a <- gc_convert(com_tab, type = "traverse", datum = "SAD69", zone = 24,
+                  hemisphere = "S", dec_sep = ",", output_zone = "auto")
+  b <- gc_convert(gsub("\t", " ", com_tab), type = "traverse", datum = "SAD69",
+                  zone = 24, hemisphere = "S", dec_sep = ",", output_zone = "auto")
+  expect_true(b$ok)
+  expect_equal(b$points$ponto, a$points$ponto)
+  expect_equal(b$points$e, a$points$e, tolerance = 1e-6)
+  expect_equal(b$points$n, a$points$n, tolerance = 1e-6)
+  expect_equal(b$points$distancia, a$points$distancia, tolerance = 1e-9)
+  expect_equal(b$points$azimute, a$points$azimute, tolerance = 1e-9)
+  expect_true("planilha_coluna_rotulo" %in% gc_codes(b$issues))
+})
+
+test_that("issue #4: cabeçalho de planilha na poligonal não impede a leitura", {
+  txt <- paste(
+    "Vértice\tDistância\tÂngulo",
+    "1\t705247,2814\t8796163,0564",
+    "2\t355,920\t266° 18' 28\"",
+    "3\t20,080\t351° 16' 46\"",
+    sep = "\n"
+  )
+  r <- gc_convert(txt, type = "traverse", datum = "SAD69", zone = 24,
+                  hemisphere = "S", dec_sep = ",", output_zone = "auto")
+  expect_true(r$ok)
+  expect_equal(nrow(r$points), 3L)
+  expect_true("linha_cabecalho" %in% gc_codes(r$issues))
+  expect_false(gc_has_error(r$issues))
+})

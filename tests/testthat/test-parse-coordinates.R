@@ -266,3 +266,100 @@ test_that("zona sem hemisfério continua sendo reconhecida", {
   expect_false(gc_has_error(r$issues))
   expect_equal(r$points$zona, 24L)
 })
+
+# ---------------------------------------------------------------------------
+# issue #4: planilha colada com as colunas "achatadas" (sem tabulação)
+# ---------------------------------------------------------------------------
+
+test_that("coluna de rótulos é detectada mesmo sem tabulação (issue #4)", {
+  # o Excel pode entregar a faixa copiada com as colunas separadas por um
+  # espaço; antes, o "1" da primeira coluna era lido como zona UTM
+  txt <- paste(
+    "1 24S 713110,66 8793023,16",
+    "2 24S 713550,20 8793023,16",
+    "3 24S 713550,20 8793423,16",
+    "4 24S 713110,66 8793423,16",
+    sep = "\n"
+  )
+  r <- gc_convert(txt, type = "utm", dec_sep = ",")
+  expect_true(r$ok)
+  expect_equal(nrow(r$points), 4L)
+  expect_equal(r$points$ponto, c("1", "2", "3", "4"))
+  expect_equal(r$points$zona, rep(24L, 4L))
+  expect_equal(r$points$e, c(713110.66, 713550.20, 713550.20, 713110.66),
+               tolerance = 1e-6)
+  expect_equal(r$summary$area_m2, 175816, tolerance = 1)
+  # nunca decide em silêncio: a coluna lida como rótulo vira aviso
+  expect_true("planilha_coluna_rotulo" %in% gc_codes(r$issues))
+  expect_false(gc_has_error(r$issues))
+})
+
+test_that("mesma planilha com ou sem tabulação dá o mesmo resultado", {
+  com_tab <- paste(
+    "1\t24S\t713110,66\t8793023,16",
+    "2\t24S\t713550,20\t8793023,16",
+    "3\t24S\t713550,20\t8793423,16",
+    sep = "\n"
+  )
+  sem_tab <- gsub("\t", " ", com_tab)
+  a <- gc_convert(com_tab, type = "utm", dec_sep = ",")
+  b <- gc_convert(sem_tab, type = "utm", dec_sep = ",")
+  expect_equal(a$points$ponto, b$points$ponto)
+  expect_equal(a$points$e, b$points$e)
+  expect_equal(a$points$n, b$points$n)
+  expect_equal(a$summary$area_m2, b$summary$area_m2)
+})
+
+test_that("cabeçalho de planilha é ignorado com aviso, não com erro", {
+  txt <- paste(
+    "Ponto\tZona\tE\tN",
+    "1\t24S\t713110,66\t8793023,16",
+    "2\t24S\t713550,20\t8793023,16",
+    sep = "\n"
+  )
+  r <- gc_convert(txt, type = "utm", dec_sep = ",")
+  expect_false(gc_has_error(r$issues))
+  expect_equal(nrow(r$points), 2L)
+  expect_equal(r$points$ponto, c("1", "2"))
+  expect_true("linha_cabecalho" %in% gc_codes(r$issues))
+
+  # o mesmo cabeçalho colado com espaços no lugar das tabulações
+  r2 <- gc_convert(gsub("\t", " ", txt), type = "utm", dec_sep = ",")
+  expect_false(gc_has_error(r2$issues))
+  expect_equal(nrow(r2$points), 2L)
+})
+
+test_that("zona repetida na primeira coluna não vira rótulo", {
+  # 24S, 24S... não é sequência 1, 2, 3: continua sendo zona
+  txt <- paste("24S 713110.66 8793023.16",
+               "24S 713550.20 8793023.16", sep = "\n")
+  r <- gc_convert(txt, type = "utm")
+  expect_false(gc_has_error(r$issues))
+  expect_equal(r$points$ponto, c("P1", "P2"))
+  expect_equal(r$points$zona, c(24L, 24L))
+  expect_false("planilha_coluna_rotulo" %in% gc_codes(r$issues))
+})
+
+test_that("planilha geográfica com rótulo separado por espaço é lida", {
+  txt <- paste("1 -15,793889 -47,882778",
+               "2 -15,793000 -47,882000", sep = "\n")
+  r <- gc_convert(txt, type = "geographic", dec_sep = ",")
+  expect_equal(nrow(r$points), 2L)
+  expect_equal(r$points$ponto, c("1", "2"))
+  expect_equal(r$points$lat, c(-15.793889, -15.793), tolerance = 1e-6)
+  expect_equal(r$points$lon, c(-47.882778, -47.882), tolerance = 1e-6)
+})
+
+test_that("planilha com rótulo formatado (1,0) ainda é lida como rótulo", {
+  txt <- paste("1,0 24S 713110,66 8793023,16",
+               "2,0 24S 713550,20 8793023,16", sep = "\n")
+  r <- gc_convert(txt, type = "utm", dec_sep = ",")
+  expect_false(gc_has_error(r$issues))
+  expect_equal(r$points$ponto, c("1", "2"))
+})
+
+test_that("texto sem números continua explicando o que falta", {
+  r <- parse_geo("abc def")
+  expect_equal(gc_codes(r$issues), "geo_estrutura")
+  expect_match(gc_texts(r$issues), "23°27'30")
+})

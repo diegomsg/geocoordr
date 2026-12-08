@@ -816,7 +816,7 @@ gc_looks_like_traverse <- function(text, dec_sep = "auto") {
     return(FALSE)
   }
 
-  lines <- gc_lines(text)
+  lines <- gc_prepare_lines(text)$lines
   if (nrow(lines) < 2L) {
     return(FALSE)
   }
@@ -824,6 +824,10 @@ gc_looks_like_traverse <- function(text, dec_sep = "auto") {
   i <- 1L
   while (i <= nrow(lines) && grepl(talvez_re, lines$raw[i], perl = TRUE) &&
          gc_is_backsight_line(lines$raw[i], dec_sep)) {
+    i <- i + 1L
+  }
+  # cabeçalho de planilha antes do primeiro vértice não impede a detecção
+  while (i <= nrow(lines) && gc_is_header_line(lines$raw[i])) {
     i <- i + 1L
   }
   if (i >= nrow(lines)) {
@@ -839,6 +843,9 @@ gc_looks_like_traverse <- function(text, dec_sep = "auto") {
   if (i < nrow(lines)) {
     for (j in seq.int(i + 1L, nrow(lines))) {
       raw <- lines$raw[j]
+      if (gc_is_header_line(raw)) {
+        next
+      }
       if (grepl(talvez_re, raw, perl = TRUE) &&
           gc_is_backsight_line(raw, dec_sep)) {
         next
@@ -912,13 +919,13 @@ gc_parse_traverse <- function(text,
                               dec_sep = "auto",
                               order = "auto",
                               angle_ref = "auto") {
-  issues <- gc_empty_issues()
-  lines <- gc_lines(text)
-
+  lines <- gc_prepare_lines(text)
+  issues <- lines$issues
+  lines <- lines$lines
   if (nrow(lines) < 2L) {
     return(list(
       points = gc_points_template(),
-      issues = gc_error(
+      issues = gc_issues(issues, gc_error(
         code = "poligonal_poucas_linhas",
         title = "Poligonal incompleta",
         message = paste0("Para montar uma poligonal são necessárias pelo menos duas ",
@@ -927,7 +934,7 @@ gc_parse_traverse <- function(text,
         hint = paste0("Exemplo:\nP1 24S 713110.66 8793023.16\n",
                       "P2 439,54 m 90°00'00\""),
         line = 1L, input = lines$raw[1]
-      ),
+      )),
       traverse = NULL
     ))
   }
@@ -946,6 +953,11 @@ gc_parse_traverse <- function(text,
   for (i in seq_len(nrow(lines))) {
     bs <- gc_extract_backsight(lines$raw[i], dec_sep = dec_sep,
                                line = lines$line[i])
+    # cabeçalho de planilha ("Ponto\tDistância\tÂngulo") ou observação
+    if (!bs$found && gc_is_header_line(lines$raw[i])) {
+      issues <- gc_issues(issues, gc_header_issue(lines$raw[i], lines$line[i]))
+      next
+    }
     if (bs$found && !nzchar(gc_squish(bs$text))) {
       issues <- gc_issues(issues, bs$issues)
       if (!is.na(bs$azimute)) {

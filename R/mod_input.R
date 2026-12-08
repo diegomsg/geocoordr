@@ -62,7 +62,9 @@ mod_input_ui <- function(id) {
         ),
         info = NULL,
         help = paste0("Uma coordenada por linha. Rótulos como P1, V-01, Vértice 2 ",
-                      "ou a coluna 1 de uma planilha são reconhecidos automaticamente.")
+                      "ou a coluna 1 de uma planilha são reconhecidos automaticamente. ",
+                      "Cole direto do Excel, LibreOffice ou Google Sheets, com ou sem ",
+                      "tabulação.")
       ),
 
       gc_example_buttons(ns),

@@ -95,6 +95,24 @@ pg_ajuda <- function() {
               sep = "\n"
             )
           ),
+          htmltools::tags$p(
+            "Se a área de transferência entregar a tabela sem as tabulações ",
+            "(colunas separadas por espaço), o app reconhece a coluna de ",
+            "rótulos pelo conteúdo: uma sequência crescente de números ",
+            "pequenos (1, 2, 3...) é o nome dos vértices, não a zona UTM. ",
+            "Cabeçalhos (Ponto, E, N, Latitude...) e observações sem números ",
+            "são ignorados. Cada decisão automática aparece na aba ",
+            htmltools::tags$strong("Verificações"), ":"
+          ),
+          htmltools::tags$pre(
+            class = "gc-format-list",
+            paste(
+              "Ponto Zona E N",
+              "1 24S 713110,66 8793023,16",
+              "2 24S 713550,20 8793023,16",
+              sep = "\n"
+            )
+          ),
 
           htmltools::tags$h4("Poligonal por distância e ângulo"),
           htmltools::tags$p(
