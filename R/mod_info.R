@@ -79,6 +79,23 @@ pg_ajuda <- function() {
             )
           ),
 
+          htmltools::tags$p(
+            "Também pode colar direto de uma planilha (Excel, LibreOffice, ",
+            "Google Sheets). A primeira coluna pode ser o nome do vértice, ",
+            "inclusive numérico (1, 2, 3...); as colunas são separadas por ",
+            "tabulação:"
+          ),
+          htmltools::tags$pre(
+            class = "gc-format-list",
+            paste(
+              "1\t24S\t713110,66\t8793023,16",
+              "2\t24S\t713550,20\t8793023,16",
+              "1\t705247,2814\t8796163,0564    (poligonal: coordenada)",
+              "2\t355,920\t266° 18' 28\"        (poligonal: distância e ângulo)",
+              sep = "\n"
+            )
+          ),
+
           htmltools::tags$h4("Poligonal por distância e ângulo"),
           htmltools::tags$p(
             "A primeira linha traz o primeiro vértice com coordenadas absolutas ",

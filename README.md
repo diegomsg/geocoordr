@@ -53,7 +53,16 @@ Graus, minutos e segundos:
 15 graus 47 minutos 38 segundos S 47 graus 52 minutos 58 segundos O
 ```
 
-Rótulos (`P1`, `V-01`, `Vértice 3:`, `M1`) são reconhecidos e preservados.
+Rótulos (`P1`, `V-01`, `Vértice 3:`, `M1`) são reconhecidos e preservados — e
+também a primeira coluna de uma planilha, mesmo quando o nome do vértice é
+numérico (`1`, `2`, `3`...). Cole direto do Excel, LibreOffice ou Google Sheets,
+com as colunas separadas por tabulação:
+
+```
+1<TAB>24S<TAB>713110,66<TAB>8793023,16
+2<TAB>24S<TAB>713550,20<TAB>8793023,16
+```
+
 Separadores decimais: ponto, vírgula e ponto de milhar (`713.110,66`) — sempre com
 aviso quando há ambiguidade.
 
@@ -68,6 +77,16 @@ P2 439,54 m 90°00'00"            # distância e azimute
 P3 400,00 m AZ 0°00'00"
 P4 439,54 m R 90° NO             # rumo (quadrante NE/SE/SO/NO)
 P1 400,00 m RÉ 90°               # ângulo horizontal medido a partir da visada de ré
+```
+
+O mesmo vale para dados copiados de planilha, com o nome do vértice em uma coluna
+numérica:
+
+```
+1<TAB>705247,2814<TAB>8796163,0564
+2<TAB>355,920<TAB>266° 18' 28"
+3<TAB>20,080<TAB>351° 16' 46"
+4<TAB>355,930<TAB>86° 17' 01"
 ```
 
 O tipo de ângulo pode ser fixado no painel ou detectado linha a linha pelos

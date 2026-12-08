@@ -447,9 +447,8 @@ gc_cut_segment <- function(x, start, end) {
 gc_parse_traverse_leg <- function(text, line = NA_integer_, dec_sep = "auto",
                                   angle_ref = "auto", raw = text) {
   issues <- gc_empty_issues()
-  x <- gc_squish(text)
 
-  lab <- gc_extract_traverse_label(x)
+  lab <- gc_split_line_label(text, gc_extract_traverse_label)
   x <- lab$rest
 
   q <- gc_extract_quadrant(x, line = line, raw = raw)
@@ -740,9 +739,7 @@ gc_is_backsight_line <- function(text, dec_sep = "auto") {
 
 #' A linha pode ser o primeiro vértice (coordenada absoluta)?
 gc_line_looks_anchor <- function(text) {
-  x <- gc_squish(text)
-  lab <- gc_extract_traverse_label(x)
-  x <- lab$rest
+  x <- gc_split_line_label(text, gc_extract_traverse_label)$rest
   nums <- gc_extract_numbers(x)
   if (!nrow(nums)) {
     return(FALSE)
@@ -770,13 +767,14 @@ gc_line_looks_anchor <- function(text) {
 
 #' A linha tem a forma de um lado (uma distância + um ângulo)?
 gc_leg_shape <- function(text, dec_sep = "auto") {
-  x <- gc_squish(text)
+  num_lab <- gc_extract_numeric_label(text)
+  x <- gc_squish(if (is.na(num_lab$label)) text else num_lab$rest)
   segs <- gc_angle_segments(x)
   if (!length(segs$start)) {
     return(FALSE)
   }
   x <- gc_remove_angle_segments(x, segs)
-  x <- gc_extract_traverse_label(x)$rest
+  x <- if (is.na(num_lab$label)) gc_extract_traverse_label(x)$rest else x
   x <- gc_extract_quadrant(x)$text
   x <- gc_extract_traverse_markers(x)$text
   x <- gc_extract_angle_side(x)$text

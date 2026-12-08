@@ -94,3 +94,88 @@ test_that("o app completo converte uma poligonal por distância e ângulo", {
     expect_match(faixa, "17,5816 ha|175.816")
   })
 })
+
+test_that("issue #3: poligonal copiada de planilha converte ao clicar em Converter", {
+  skip_if_not(requireNamespace("DT", quietly = TRUE))
+
+  pasta <- getwd()
+  setwd(GC_ROOT)
+  on.exit(setwd(pasta), add = TRUE)
+
+  env <- new.env(parent = globalenv())
+  suppressWarnings(suppressMessages(
+    sys.source(file.path(GC_ROOT, "app.R"), envir = env)
+  ))
+
+  shiny::testServer(env$server, {
+    session$setInputs(
+      `input-tipo` = "traverse",
+      `input-coords` = paste(
+        "1\t705247,2814\t8796163,0564",
+        "2\t355,920\t266° 18' 28\"",
+        "3\t20,080\t351° 16' 46\"",
+        "4\t355,930\t86° 17' 01\"",
+        sep = "\n"
+      ),
+      `input-datum` = "SAD69",
+      `input-zona` = "24S",
+      `input-dec_sep` = ",",
+      `input-ordem_utm` = "auto",
+      `input-ordem_geo` = "auto",
+      `input-angulo_ref` = "azimute",
+      `input-poligono` = TRUE,
+      `input-converter` = 0
+    )
+    session$flushReact()
+
+    tabela <- output$`resultados-tabela`
+    expect_true(grepl("705208", tabela))
+    expect_true(grepl("Azimute", tabela))
+    expect_true(grepl("355.92", tabela))
+
+    # o botão força uma nova conversão e o resultado continua visível
+    session$setInputs(`input-converter` = 1)
+    session$flushReact()
+    tabela <- output$`resultados-tabela`
+    expect_true(grepl("705208", tabela))
+    expect_true(grepl("355.92", tabela))
+
+    resumo <- paste(as.character(output$`resultados-resumo`), collapse = "")
+    expect_match(resumo, "Poligonal com 3 lados")
+
+    expect_null(output$`resultados-alerta_erros`)
+  })
+})
+
+test_that("erros de leitura aparecem no topo dos resultados, sem esconder a aba", {
+  skip_if_not(requireNamespace("DT", quietly = TRUE))
+
+  pasta <- getwd()
+  setwd(GC_ROOT)
+  on.exit(setwd(pasta), add = TRUE)
+
+  env <- new.env(parent = globalenv())
+  suppressWarnings(suppressMessages(
+    sys.source(file.path(GC_ROOT, "app.R"), envir = env)
+  ))
+
+  shiny::testServer(env$server, {
+    session$setInputs(
+      `input-tipo` = "utm",
+      # planilha com rótulo numérico e sem zona: a linha não pode ser lida
+      `input-coords` = "1\t705247,2814\t8796163,0564",
+      `input-datum` = "SAD69",
+      `input-zona` = "",
+      `input-dec_sep` = ",",
+      `input-ordem_utm` = "auto",
+      `input-ordem_geo` = "auto",
+      `input-poligono` = TRUE
+    )
+    session$flushReact()
+
+    alerta <- paste(as.character(output$`resultados-alerta_erros`), collapse = "")
+    expect_match(alerta, "Não foi possível converter as coordenadas")
+    expect_match(alerta, "zona UTM")
+    expect_match(alerta, "Verificações")
+  })
+})

@@ -61,7 +61,8 @@ mod_input_ui <- function(id) {
           )
         ),
         info = NULL,
-        help = "Uma coordenada por linha. Rótulos como P1, V-01 ou Vértice 2 são reconhecidos automaticamente."
+        help = paste0("Uma coordenada por linha. Rótulos como P1, V-01, Vértice 2 ",
+                      "ou a coluna 1 de uma planilha são reconhecidos automaticamente.")
       ),
 
       gc_example_buttons(ns),
