@@ -348,10 +348,17 @@ gc_parse_zone <- function(x) {
 }
 
 #' Lista de zonas UTM usadas no Brasil, para os seletores
+#'
+#' Os valores carregam a letra do hemisfério ("24S", "24N") porque as zonas 17
+#' a 24 aparecem nos dois hemisférios. Com valores apenas numéricos, o selectize
+#' do Shiny casa as opções pelo valor e reaproveita o rótulo da primeira
+#' ocorrência, exibindo zonas do Norte como se fossem do Sul (issue #2).
 gc_brazil_zones <- function() {
+  sul <- paste0(17:26, "S")
+  norte <- paste0(11:24, "N")
   list(
-    "Sul (hemisfério sul)" = stats::setNames(as.character(17:26), paste0(17:26, "S")),
-    "Norte (hemisfério norte)" = stats::setNames(as.character(11:24), paste0(11:24, "N"))
+    "Sul (hemisfério sul)" = stats::setNames(sul, sul),
+    "Norte (hemisfério norte)" = stats::setNames(norte, norte)
   )
 }
 

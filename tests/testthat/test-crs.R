@@ -95,6 +95,26 @@ test_that("zona informada como texto é interpretada", {
   expect_true(is.na(z5$zone))
 })
 
+test_that("seletor de zonas não repete valores entre hemisférios", {
+  ch <- gc_brazil_zones()
+  valores <- unname(unlist(ch))
+  expect_false(anyDuplicated(valores) > 0)
+
+  # o rótulo de cada opção tem de bater com o hemisfério do grupo
+  sul <- unname(ch[["Sul (hemisfério sul)"]])
+  norte <- unname(ch[["Norte (hemisfério norte)"]])
+  expect_true(all(grepl("S$", sul)))
+  expect_true(all(grepl("N$", norte)))
+  expect_false(any(grepl("S$", norte)))
+
+  # e o valor escolhido reconstrói zona e hemisfério corretos (issue #2)
+  for (v in c(sul, norte)) {
+    z <- gc_parse_zone(v)
+    expect_equal(z$zone, as.integer(sub("[NS]$", "", v)))
+    expect_equal(z$hemisphere, sub(".*([NS])$", "\\1", v))
+  }
+})
+
 test_that("PROJ.4 é gerado com o datum e a zona corretos", {
   p <- gc_proj4("SIRGAS2000", 24, "S")
   expect_match(p, "\\+proj=utm")
