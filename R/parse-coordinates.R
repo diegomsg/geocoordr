@@ -149,6 +149,167 @@ gc_extract_numeric_label <- function(text) {
   list(label = NA_character_, rest = x)
 }
 
+# -----------------------------------------------------------------------------
+# Coluna de rótulos de planilha (com qualquer separador)
+# -----------------------------------------------------------------------------
+
+#' Primeira coluna de uma linha, separada por tabulação, pipe ou espaço
+#'
+#' @param text linha como veio do usuário.
+#' @return o primeiro campo da linha ou `NA` quando a linha está vazia.
+gc_first_field <- function(text) {
+  x <- as.character(text)[1]
+  if (length(x) != 1L || is.na(x) || !nzchar(x)) {
+    return(NA_character_)
+  }
+  campos <- strsplit(x, "[ \t]+")[[1]]
+  campos <- campos[nzchar(campos)]
+  if (!length(campos)) NA_character_ else campos[1]
+}
+
+#' Lê uma coluna de planilha como número de vértice ("1", "2", "3"...)
+#'
+#' Aceita as formas que o Excel/LibreOffice produzem ao copiar uma coluna
+#' numérica formatada: `1`, `1,0`, `1.00`, `1.` e `1)`. Qualquer outra coisa
+#' (zona "24S", coordenada, distância) devolve `NA`.
+gc_label_number <- function(x) {
+  x <- sub("[.)]+$", "", as.character(x)[1])
+  x <- sub("[.,]0+$", "", x)
+  if (!grepl("^[0-9]{1,4}$", x)) {
+    return(NA_integer_)
+  }
+  as.integer(x)
+}
+
+#' Remove a primeira coluna (o rótulo) de uma linha
+#'
+#' Mantém o restante exatamente como veio, inclusive tabulações, para que o
+#' leitor de cada linha continue vendo as colunas originais.
+gc_strip_first_field <- function(text) {
+  sub("^[ \t]*[0-9]{1,4}(?:[.,]0+)?[.)]?[ \t]*", "", as.character(text)[1],
+      perl = TRUE)
+}
+
+#' Detecta uma coluna de rótulos numéricos de planilha em qualquer separador
+#'
+#' Copiar uma faixa do Excel e colar no campo de texto deveria chegar como TSV
+#' (colunas separadas por tabulação), mas na prática a tabulação pode chegar
+#' como espaço — dependendo do navegador, do sistema e de a área de
+#' transferência trazer só o texto "achatado" da tabela HTML. Aí o primeiro
+#' número da linha se confunde com a zona UTM e o texto inteiro é rejeitado
+#' (issue #4).
+#'
+#' A saída é olhar o texto como um todo, não linha por linha: se a primeira
+#' coluna de todas as linhas com números é uma **sequência crescente de números
+#' pequenos** (1, 2, 3...), ela é o nome dos vértices — nenhuma zona UTM repetida
+#' (24, 24, 24) forma sequência, e coordenadas/distâncias começam muito acima de
+#' 2 e não crescem de um em um. Só então a coluna é normalizada para tabulação,
+#' que é o formato que o leitor de cada linha já entende.
+#'
+#' @param lines data.frame de `gc_lines()` (colunas `line` e `raw`).
+#' @return `NULL` quando não há coluna de rótulos, ou
+#'   list(raw = linhas normalizadas, labels = rótulos, line = números de linha).
+gc_detect_label_column <- function(lines) {
+  if (is.null(lines) || !nrow(lines)) {
+    return(NULL)
+  }
+  raw <- lines$raw
+  # cabeçalhos e observações (sem nenhum dígito) não participam da decisão
+  tem_numero <- grepl("[0-9]", raw)
+  idx <- which(tem_numero)
+  if (length(idx) < 2L) {
+    return(NULL)
+  }
+  labels <- vapply(raw[idx], gc_first_field, character(1))
+  num <- vapply(labels, gc_label_number, integer(1))
+  if (anyNA(num)) {
+    return(NULL)
+  }
+  # rótulos de planilha começam em 1 (no máximo 2) e sobem de um em um ou mais
+  if (num[1] > 2L) {
+    return(NULL)
+  }
+  avancos <- diff(num)
+  fecha <- length(num) >= 3L && num[length(num)] == num[1]
+  if (fecha) {
+    # o último lado pode voltar ao primeiro vértice, repetindo o rótulo
+    avancos <- avancos[-length(avancos)]
+  }
+  if (!length(avancos) || !all(avancos > 0L)) {
+    return(NULL)
+  }
+  # se a tabulação já chega inteira, o leitor de linha resolve sozinho
+  ja_resolvido <- vapply(raw[idx], function(x) {
+    !is.na(gc_extract_numeric_label(x)$label)
+  }, logical(1))
+  if (all(ja_resolvido)) {
+    return(NULL)
+  }
+  raw[idx] <- paste0(num, "\t", vapply(raw[idx], gc_strip_first_field,
+                                        character(1)))
+  list(raw = raw, labels = as.character(num),
+       line = as.integer(lines$line[idx]), input = lines$raw[idx[1]])
+}
+
+#' Linhas do texto com a coluna de rótulos já normalizada
+#'
+#' @param text texto colado pelo usuário.
+#' @return list(lines, issues): `lines` como em `gc_lines()` e `issues` com o
+#'   aviso de que a coluna da planilha foi interpretada como rótulo (o app nunca
+#'   decide isso em silêncio).
+gc_prepare_lines <- function(text) {
+  lines <- gc_lines(text)
+  det <- gc_detect_label_column(lines)
+  if (is.null(det)) {
+    return(list(lines = lines, issues = gc_empty_issues()))
+  }
+  lines$raw <- det$raw
+  poucos <- utils::head(det$labels, 4L)
+  issues <- gc_warning(
+    code = "planilha_coluna_rotulo",
+    title = "Coluna de rótulos da planilha",
+    message = paste0("A primeira coluna do texto colado (",
+                     paste(poucos, collapse = ", "),
+                     if (length(det$labels) > length(poucos)) ", ..." else "",
+                     ") foi lida como o nome dos vértices — como a coluna A de ",
+                     "uma planilha — e não como zona ou coordenada."),
+    hint = paste0("Se essa coluna for outra coisa (por exemplo a zona UTM), ",
+                  "remova-a do texto colado ou escreva a zona em cada linha ",
+                  "(24S, 24 Sul)."),
+    line = det$line[1], input = det$input
+  )
+  list(lines = lines, issues = issues)
+}
+
+#' A linha não tem nenhum dígito (cabeçalho de planilha ou observação)?
+#'
+#' Cabeçalhos como "Ponto\tE\tN", "Vértice;Latitude;Longitude" e observações
+#' do memorial não têm número e não podem ser coordenada.
+gc_is_header_line <- function(text) {
+  x <- as.character(text)[1]
+  if (length(x) != 1L || is.na(x)) {
+    return(TRUE)
+  }
+  !grepl("[0-9]", x)
+}
+
+#' Aviso de que uma linha sem números foi ignorada
+#'
+#' @param text linha ignorada.
+#' @param line número da linha no texto colado.
+gc_header_issue <- function(text, line) {
+  gc_warning(
+    code = "linha_cabecalho",
+    title = "Linha sem números ignorada",
+    message = paste0("A linha ", line, " ('", gc_squish(text), "') não tem ",
+                     "nenhum número e foi ignorada."),
+    hint = paste0("Cabeçalhos de planilha (Ponto, E, N, Latitude, Longitude) e ",
+                  "observações podem ficar no texto: só as linhas com números ",
+                  "são lidas como coordenadas."),
+    line = line, input = text
+  )
+}
+
 #' Separa o rótulo do vértice (texto ou número de planilha) do resto da linha
 #'
 #' @param text linha como veio do usuário.
@@ -249,7 +410,9 @@ gc_parse_utm_line <- function(text, line = NA_integer_, datum = "SIRGAS2000",
         message = paste0("No modo UTM esperamos exatamente 2 números (E e N), ",
                          "mas encontramos ", nrow(nums), " em '", gc_squish(raw_line), "'."),
         hint = paste0("Use um ponto por linha, por exemplo: 24S 713110.66 8793023.16. ",
-                      "Se houver mais de um ponto na mesma linha, separe-os por ponto e vírgula."),
+                      "Se houver mais de um ponto na mesma linha, separe-os por ponto e vírgula. ",
+                      "Se o texto veio de uma planilha, deixe o nome do vértice ",
+                      "em uma coluna só dele (1, 2, 3...)."),
         line = line, input = raw_line
       )
     ))
@@ -717,13 +880,17 @@ gc_parse_coordinates <- function(text,
     ))
   }
 
-  lines <- gc_lines(text)
+  prep <- gc_prepare_lines(text)
+  lines <- prep$lines
   if (!nrow(lines)) {
-    return(list(points = gc_points_template(), issues = gc_error(
-      code = "entrada_vazia",
-      title = "Nenhuma coordenada informada",
-      message = "O campo de coordenadas está vazio.",
-      hint = "Cole as coordenadas (uma por linha) ou clique em 'Usar exemplo'."
+    return(list(points = gc_points_template(), issues = gc_issues(
+      prep$issues,
+      gc_error(
+        code = "entrada_vazia",
+        title = "Nenhuma coordenada informada",
+        message = "O campo de coordenadas está vazio.",
+        hint = "Cole as coordenadas (uma por linha) ou clique em 'Usar exemplo'."
+      )
     )))
   }
 
@@ -738,8 +905,16 @@ gc_parse_coordinates <- function(text,
   }
 
   rows <- list()
-  issues <- gc_empty_issues()
+  issues <- gc_issues(prep$issues)
+  # cabeçalho só é ignorado quando o texto tem, em outra linha, uma coordenada:
+  # assim um texto só de palavras continua explicando o que está faltando
+  tem_numeros <- any(grepl("[0-9]", vapply(parts, `[[`, character(1), "text")))
   for (p in parts) {
+    # cabeçalho de planilha ou observação do memorial: não é coordenada
+    if (tem_numeros && gc_is_header_line(p$text)) {
+      issues <- gc_issues(issues, gc_header_issue(p$text, p$line))
+      next
+    }
     this_type <- type
     if (type == "auto") {
       this_type <- if (gc_looks_like_utm(p$text)) "utm" else "geographic"
@@ -759,6 +934,17 @@ gc_parse_coordinates <- function(text,
   }
 
   points <- gc_rows_to_points(rows)
+
+  if (!nrow(points) && !gc_has_error(issues)) {
+    issues <- gc_issues(issues, gc_error(
+      code = "sem_numeros",
+      title = "Nenhuma linha com números",
+      message = paste0("O texto colado tem cabeçalhos ou observações, mas nenhuma ",
+                       "linha com números que possam ser lidos como coordenada."),
+      hint = paste0("Cole também as linhas com as coordenadas (E e N, ou ",
+                    "latitude e longitude).")
+    ))
+  }
 
   if (nrow(points)) {
     labels <- points$ponto

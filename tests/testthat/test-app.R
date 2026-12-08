@@ -179,3 +179,53 @@ test_that("erros de leitura aparecem no topo dos resultados, sem esconder a aba"
     expect_match(alerta, "Verificações")
   })
 })
+
+test_that("issue #4: planilha colada no campo de texto (sem tabulação) converte", {
+  skip_if_not(requireNamespace("DT", quietly = TRUE))
+
+  pasta <- getwd()
+  setwd(GC_ROOT)
+  on.exit(setwd(pasta), add = TRUE)
+
+  env <- new.env(parent = globalenv())
+  suppressWarnings(suppressMessages(
+    sys.source(file.path(GC_ROOT, "app.R"), envir = env)
+  ))
+
+  shiny::testServer(env$server, {
+    session$setInputs(
+      `input-tipo` = "utm",
+      # seleção do Excel que chegou ao campo de texto com espaços no lugar das
+      # tabulações e com o cabeçalho da planilha na primeira linha
+      `input-coords` = paste(
+        "Ponto Zona E N",
+        "1 24S 713110,66 8793023,16",
+        "2 24S 713550,20 8793023,16",
+        "3 24S 713550,20 8793423,16",
+        "4 24S 713110,66 8793423,16",
+        sep = "\n"
+      ),
+      `input-datum` = "SIRGAS2000",
+      `input-zona` = "",
+      `input-dec_sep` = ",",
+      `input-ordem_utm` = "auto",
+      `input-ordem_geo` = "auto",
+      `input-poligono` = TRUE
+    )
+    session$flushReact()
+
+    tabela <- output$`resultados-tabela`
+    expect_match(tabela, "\\[\"1\",\"2\",\"3\",\"4\"\\]", perl = TRUE)
+    expect_true(grepl("713110.66", tabela))
+    expect_true(grepl("8793423.16", tabela))
+
+    expect_null(output$`resultados-alerta_erros`)
+
+    faixa <- paste(as.character(output$`resultados-faixa_resumo`), collapse = "")
+    expect_match(faixa, "17,5816 ha|175.816")
+
+    verificacoes <- paste(as.character(output$`resultados-verificacoes`),
+                          collapse = "")
+    expect_match(verificacoes, "planilha|r[oó]tulo")
+  })
+})

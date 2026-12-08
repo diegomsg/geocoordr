@@ -55,12 +55,24 @@ Graus, minutos e segundos:
 
 Rótulos (`P1`, `V-01`, `Vértice 3:`, `M1`) são reconhecidos e preservados — e
 também a primeira coluna de uma planilha, mesmo quando o nome do vértice é
-numérico (`1`, `2`, `3`...). Cole direto do Excel, LibreOffice ou Google Sheets,
-com as colunas separadas por tabulação:
+numérico (`1`, `2`, `3`...). Cole direto do Excel, LibreOffice ou Google Sheets:
 
 ```
 1<TAB>24S<TAB>713110,66<TAB>8793023,16
 2<TAB>24S<TAB>713550,20<TAB>8793023,16
+```
+
+A tabulação não é obrigatória. Quando a área de transferência entrega a tabela
+sem as tabulações (colunas separadas por espaço), o app reconhece a coluna de
+rótulos pelo conteúdo: uma sequência de números pequenos e crescentes (`1`, `2`,
+`3`...) é o nome dos vértices, não a zona UTM. Cabeçalhos da planilha (`Ponto`,
+`E`, `N`, `Latitude`, `Longitude`...) e observações sem números são ignorados
+com um aviso, e cada decisão automática aparece na aba **Verificações**:
+
+```
+Ponto Zona E N
+1 24S 713110,66 8793023,16
+2 24S 713550,20 8793023,16
 ```
 
 Separadores decimais: ponto, vírgula e ponto de milhar (`713.110,66`) — sempre com
@@ -80,7 +92,7 @@ P1 400,00 m RÉ 90°               # ângulo horizontal medido a partir da visad
 ```
 
 O mesmo vale para dados copiados de planilha, com o nome do vértice em uma coluna
-numérica:
+numérica (a tabulação também pode chegar como espaço):
 
 ```
 1<TAB>705247,2814<TAB>8796163,0564
