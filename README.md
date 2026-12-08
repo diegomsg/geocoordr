@@ -127,7 +127,7 @@ install.packages(c("shiny", "bslib", "shinyWidgets", "DT", "jsonlite"))
 install.packages("sf")
 
 # opcional: testes
-install.packages("testthat")
+install.packages(c("testthat", "shinytest2", "chromote"))
 ```
 
 Não é necessário GDAL ou PROJ no servidor: a projeção UTM e a transformação de
@@ -153,7 +153,24 @@ rsconnect::deployApp()
 Rscript tests/testthat.R
 ```
 
-965 asserções cobrem:
+A suíte tem duas camadas:
+
+- **unidade e módulos (`testthat`)** — números, memoriais, projeções, validações,
+  exportações e os módulos Shiny via `shiny::testServer`;
+- **navegador (`shinytest2`)** — o app roda em um Chrome/Chromium real e os
+  fluxos do usuário são repetidos: preencher coordenadas, clicar em exemplos e
+  em *Converter agora*, trocar de aba, ler os alertas de erro e baixar arquivos.
+
+As duas camadas rodam juntas no comando acima. Os testes de navegador precisam
+de `shinytest2`, `chromote` e Chrome/Chromium; sem navegador (ou com
+`GC_SKIP_E2E=1`) eles são pulados e o restante da suíte roda normalmente. Para
+rodar só os testes de navegador:
+
+```bash
+Rscript -e 'testthat::test_file("tests/testthat/test-e2e-shinytest2.R")'
+```
+
+Mais de 1.200 asserções cobrem:
 
 - leitura de números (vírgula/ponto/milhar), ângulos e GMS;
 - leitura de memoriais linha por linha, com todos os formatos e todos os erros;
@@ -165,7 +182,10 @@ Rscript tests/testthat.R
 - validações (limites do Brasil, zona × longitude, pontos repetidos,
   autointerseção do polígono, área nula);
 - pipeline completo e exportações (CSV, GeoJSON, KML);
-- módulos Shiny (`shiny::testServer`) e o app completo.
+- módulos Shiny (`shiny::testServer`) e o app completo;
+- fluxos no navegador (`shinytest2`): quadrilátero UTM, planilhas coladas
+  (issues #3 e #4), erro de leitura no topo dos resultados, exemplo de
+  poligonal, downloads (CSV/GeoJSON/KML/relatório) e páginas Ajuda/Sobre.
 
 ## Precisão
 
@@ -203,7 +223,9 @@ R/mod_map.R                # módulo: mapa (Leaflet via CDN, sem sf/tmap)
 R/mod_export.R             # módulo: downloads
 R/mod_info.R               # páginas de ajuda e sobre
 www/geocoordr.css          # estilo
-tests/testthat/            # testes
+tests/testthat/            # testes de unidade/módulos (testthat)
+tests/testthat/test-e2e-shinytest2.R  # fluxos do usuário no navegador
+tests/testthat/helper-shinytest2.R    # apoio aos testes com shinytest2
 data-raw/                  # geração das fixtures do PROJ
 ```
 
