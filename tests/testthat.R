@@ -4,10 +4,13 @@
 #
 #   Rscript tests/testthat.R
 #
-# Os testes cobrem a lógica pura (leitura, validação, conversão, exportação) e
-# os módulos Shiny (via shiny::testServer). Não dependem de internet, de sf,
-# de GDAL nem de PROJ — os valores de referência do PROJ estão congelados em
-# tests/fixtures/proj-reference.csv (gerados por data-raw/gerar-fixtures-*.R).
+# Os testes cobrem a lógica pura (leitura, validação, conversão, exportação), os
+# módulos Shiny (via shiny::testServer) e, quando shinytest2 + Chrome/Chromium
+# estão disponíveis, os fluxos do usuário no navegador (test-e2e-shinytest2.R).
+# Sem navegador os testes de ponta a ponta são pulados: a suíte nunca depende de
+# internet, de sf, de GDAL nem de PROJ — os valores de referência do PROJ estão
+# congelados em tests/fixtures/proj-reference.csv (gerados por
+# data-raw/gerar-fixtures-*.R).
 # =============================================================================
 
 arquivo <- (function() {

@@ -248,7 +248,9 @@ pg_sobre <- function() {
             htmltools::tags$li(gc_link("DT", "https://rstudio.github.io/DT/"), " — tabelas"),
             htmltools::tags$li(gc_link("jsonlite", "https://jeroen.r-universe.dev/jsonlite"), " — GeoJSON"),
             htmltools::tags$li(gc_link("leaflet", "https://leafletjs.com/"), " (via CDN) — mapa"),
-            htmltools::tags$li(gc_link("testthat", "https://testthat.r-lib.org/"), " — testes automatizados")
+            htmltools::tags$li(gc_link("testthat", "https://testthat.r-lib.org/"), " e ",
+                               gc_link("shinytest2", "https://rstudio.github.io/shinytest2/"),
+                               " — testes automatizados")
           ),
           htmltools::tags$h4("Licença"),
           htmltools::tags$p(
