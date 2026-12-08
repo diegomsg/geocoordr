@@ -218,3 +218,51 @@ test_that("linhas vazias no meio do texto são ignoradas", {
   r <- parse_utm("24S 713110.66 8793023.16\n\n\n24S 713500.20 8793500.10\n")
   expect_equal(nrow(r$points), 2)
 })
+
+test_that("rótulo numérico de planilha é separado da coordenada", {
+  lab <- gc_extract_numeric_label("1\t705247,2814\t8796163,0564")
+  expect_equal(lab$label, "1")
+  expect_equal(gc_squish(lab$rest), "705247,2814 8796163,0564")
+
+  expect_equal(gc_extract_numeric_label("2|218,5|266°18'28\"")$label, "2")
+  expect_equal(gc_extract_numeric_label("3) 218,5 266°18'28\"")$label, "3")
+
+  # espaços (mesmo repetidos) continuam ambíguos: não são rótulo
+  expect_true(is.na(gc_extract_numeric_label("24 713110.66 8793023.16")$label))
+  expect_true(is.na(gc_extract_numeric_label("713110.66 8793023.16")$label))
+  expect_true(is.na(gc_extract_numeric_label("100  45°")$label))
+  expect_true(is.na(gc_extract_numeric_label("P1 24S 713110.66 8793023.16")$label))
+})
+
+test_that("lista UTM copiada de planilha (com rótulos numéricos) é lida", {
+  txt <- paste(
+    "1\t24S\t713110,66\t8793023,16",
+    "2\t24S\t713550,20\t8793023,16",
+    "3\t24S\t713550,20\t8793423,16",
+    "4\t24S\t713110,66\t8793423,16",
+    sep = "\n"
+  )
+  r <- gc_convert(txt, type = "utm", dec_sep = ",")
+  expect_true(r$ok)
+  expect_equal(nrow(r$points), 4L)
+  expect_equal(r$points$ponto, c("1", "2", "3", "4"))
+  expect_equal(r$points$e, c(713110.66, 713550.20, 713550.20, 713110.66),
+               tolerance = 1e-6)
+  expect_equal(r$summary$area_m2, 175816, tolerance = 1)
+})
+
+test_that("rótulo numérico não some com a zona escolhida no painel", {
+  # sem a zona na linha, o rótulo é retirado e a zona do painel é usada
+  txt <- paste("1\t705247,2814\t8796163,0564",
+               "2\t713550,20\t8793023,16", sep = "\n")
+  r <- gc_convert(txt, type = "utm", zone = 24, hemisphere = "S", dec_sep = ",")
+  expect_false(gc_has_error(r$issues))
+  expect_equal(r$points$ponto, c("1", "2"))
+  expect_equal(r$points$zona, c(24L, 24L))
+})
+
+test_that("zona sem hemisfério continua sendo reconhecida", {
+  r <- parse_utm("24 713110.66 8793023.16", zone = NA, hemisphere = "S")
+  expect_false(gc_has_error(r$issues))
+  expect_equal(r$points$zona, 24L)
+})

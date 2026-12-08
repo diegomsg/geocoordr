@@ -409,3 +409,76 @@ test_that("a visada de ré aceita as formas usuais de escrita", {
   # rótulo de vértice começando com "RE" não é confundido com a ré
   expect_false(gc_extract_backsight("RE1 713110.66 8793023.16")$found)
 })
+
+# -----------------------------------------------------------------------------
+# Dados copiados de planilha (issue #3): nome do vértice em coluna numérica
+# -----------------------------------------------------------------------------
+
+planilha_azimutes <- paste(
+  "1\t705247,2814\t8796163,0564",
+  "2\t355,920\t266° 18' 28\"",
+  "3\t20,080\t351° 16' 46\"",
+  "4\t355,930\t86° 17' 01\"",
+  sep = "\n"
+)
+
+test_that("poligonal copiada de planilha com rótulos numéricos é lida", {
+  r <- gc_convert(
+    planilha_azimutes,
+    type = "traverse", datum = "SAD69",
+    zone = 24, hemisphere = "S",
+    dec_sep = ",", angle_ref = "azimute"
+  )
+  expect_false(gc_has_error(r$issues))
+  expect_true(r$ok)
+  expect_equal(nrow(r$points), 4L)
+  expect_equal(r$points$ponto, c("1", "2", "3", "4"))
+  expect_equal(nrow(r$traverse$legs), 3L)
+  expect_equal(r$traverse$legs$de, c("1", "2", "3"))
+  expect_equal(r$traverse$legs$para, c("2", "3", "4"))
+  expect_equal(r$traverse$legs$distancia, c(355.920, 20.080, 355.930))
+  expect_equal(r$traverse$legs$azimute,
+               c(266 + 18 / 60 + 28 / 3600, 351 + 16 / 60 + 46 / 3600,
+                 86 + 17 / 60 + 1 / 3600),
+               tolerance = 1e-9)
+  expect_equal(r$points$e[1], 705247.2814, tolerance = 1e-4)
+  expect_equal(r$points$n[1], 8796163.0564, tolerance = 1e-4)
+  # o polígono é fechado automaticamente: 3 lados informados + o lado de volta
+  expect_equal(r$summary$n_sides, 4L)
+  expect_equal(r$summary$perimeter_m, sum(r$polygon$sides$distancia),
+               tolerance = 1e-6)
+})
+
+test_that("o modo automático reconhece a poligonal de planilha", {
+  expect_true(gc_looks_like_traverse(planilha_azimutes, dec_sep = ","))
+
+  r <- gc_convert(
+    planilha_azimutes,
+    type = "auto", datum = "SAD69",
+    zone = 24, hemisphere = "S",
+    dec_sep = ",", angle_ref = "azimute"
+  )
+  expect_false(gc_has_error(r$issues))
+  expect_true(isTRUE(r$summary$poligonal))
+  expect_equal(nrow(r$points), 4L)
+})
+
+test_that("espaços extras não transformam a distância em rótulo", {
+  leg <- gc_parse_traverse_leg("100  45°", angle_ref = "azimute")
+  expect_true(leg$ok)
+  expect_equal(leg$leg$distancia, 100)
+  expect_equal(leg$leg$azimute, 45)
+})
+
+test_that("rótulo numérico do primeiro vértice não vira zona UTM", {
+  # sem zona na linha e com a zona no painel: o \"1\" é o nome do ponto,
+  # e não a zona 1 (que produziria coordenadas sem sentido)
+  p <- gc_parse_coordinates(
+    planilha_azimutes,
+    type = "traverse", datum = "SAD69",
+    zone = 24, hemisphere = "S", dec_sep = ",", angle_ref = "azimute"
+  )
+  expect_equal(p$points$ponto[1], "1")
+  expect_equal(p$points$zona[1], 24L)
+  expect_equal(p$points$e[1], 705247.2814, tolerance = 1e-4)
+})

@@ -32,6 +32,7 @@ mod_results_ui <- function(id, selected = "Tabela") {
       )
     ),
     bslib::card_body(
+      shiny::uiOutput(ns("alerta_erros")),
       shiny::uiOutput(ns("faixa_resumo")),
       bslib::navset_card_tab(
         id = ns("abas"),
@@ -99,6 +100,62 @@ mod_results_server <- function(id, result) {
     valido <- shiny::reactive({
       res <- result()
       !is.null(res) && nrow(res$points) > 0L
+    })
+
+    # ------------------------------------------------------- alerta erros ---
+    # O painel de resultados é a primeira coisa que o usuário vê. Quando a
+    # leitura termina com erro, o aviso precisa aparecer aqui — e não só na
+    # aba "Verificações": senão parece que o botão "Converter agora" não fez
+    # nada (issue #3).
+    output$alerta_erros <- shiny::renderUI({
+      res <- result()
+      if (is.null(res) || !nrow(res$issues)) {
+        return(NULL)
+      }
+      erros <- res$issues[res$issues$level == "erro", , drop = FALSE]
+      if (!nrow(erros)) {
+        return(NULL)
+      }
+      primeiro <- erros[1, ]
+      n_erro <- nrow(erros)
+      titulo <- if (!nrow(res$points)) {
+        "N\u00e3o foi poss\u00edvel converter as coordenadas"
+      } else {
+        paste0("Convers\u00e3o conclu\u00edda com ", n_erro,
+               if (n_erro == 1L) " erro" else " erros")
+      }
+      htmltools::tags$div(
+        class = "gc-issue gc-issue--erro gc-alerta",
+        htmltools::tags$div(
+          class = "gc-issue-head",
+          gc_issue_icon("erro"),
+          htmltools::tags$span(class = "gc-issue-title", titulo),
+          if (!is.na(primeiro$line)) {
+            htmltools::tags$span(class = "gc-issue-line",
+                                 paste0("linha ", primeiro$line))
+          }
+        ),
+        htmltools::tags$div(class = "gc-issue-message", primeiro$message),
+        if (!is.na(primeiro$input)) {
+          htmltools::tags$code(class = "gc-issue-input", primeiro$input)
+        },
+        if (!is.na(primeiro$hint)) {
+          htmltools::tags$div(
+            class = "gc-issue-hint",
+            shiny::icon("lightbulb"),
+            " ",
+            primeiro$hint
+          )
+        },
+        htmltools::tags$div(
+          class = "gc-help",
+          style = "margin-top: .35rem;",
+          if (n_erro > 1L) {
+            paste0("E mais ", n_erro - 1L, " erro(s). ")
+          },
+          "Abra a aba Verifica\u00e7\u00f5es para ver a lista completa e o que fazer."
+        )
+      )
     })
 
     output$badge <- shiny::renderUI({
@@ -457,7 +514,7 @@ mod_results_server <- function(id, result) {
 
     # as abas escondidas continuam sendo calculadas: ao clicar, o conteúdo já
     # está pronto (nada de tela em branco esperando o servidor)
-    for (saida in c("faixa_resumo", "tabela", "resumo", "lados",
+    for (saida in c("alerta_erros", "faixa_resumo", "tabela", "resumo", "lados",
                     "fechamento_lados", "verificacoes", "tecnico")) {
       shiny::outputOptions(output, saida, suspendWhenHidden = FALSE)
     }

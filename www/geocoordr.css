@@ -198,6 +198,11 @@
   gap: 0.55rem;
 }
 
+/* erro visível no topo dos resultados, antes das abas */
+.gc-alerta {
+  margin-bottom: 0.7rem;
+}
+
 .gc-issue {
   border: 1px solid var(--gc-border);
   border-left: 4px solid var(--gc-border);

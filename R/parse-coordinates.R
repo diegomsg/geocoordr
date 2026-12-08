@@ -111,6 +111,60 @@ gc_is_utm_keyword <- function(x) {
 }
 
 # -----------------------------------------------------------------------------
+# Rótulo numérico de planilha ("1", "2", ...)
+# -----------------------------------------------------------------------------
+
+#' Separa um rótulo numérico do resto da linha
+#'
+#' Planilhas (Excel, LibreOffice, Google Sheets) trazem o nome do vértice em uma
+#' coluna própria: `1<TAB>705247,2814<TAB>8796163,0564`. Sem isso, o `1` seria
+#' lido como número (zona ou distância) e a linha seria rejeitada. Só tratamos o
+#' número inicial como rótulo quando existe uma marca de coluna — tabulação,
+#' barra vertical ou `1.`/`1)`. Espaços (mesmo repetidos) continuam ambíguos com
+#' a zona UTM ("24 713110,66 8793023,16") e com uma distância alinhada à mão
+#' ("100  45°"), então não são tratados como coluna.
+#'
+#' @param text linha como veio do usuário (com tabulações preservadas).
+#' @return list(label, rest). `label` é `NA` quando não há rótulo numérico.
+gc_extract_numeric_label <- function(text) {
+  x <- as.character(text)
+  if (length(x) != 1L || is.na(x) || !nzchar(x)) {
+    return(list(label = NA_character_, rest = x))
+  }
+  patterns <- c(
+    "^[ \\t]*([0-9]{1,4})[ \\t]*\\t+[ \\t]*",  # colunas separadas por tabulação
+    "^[ \\t]*([0-9]{1,4})[ \\t]*[|][ \\t]*",      # colunas separadas por pipe
+    "^[ \\t]*([0-9]{1,4})[ \\t]*[.)][ \\t]+"      # "1. " ou "1) "
+  )
+  for (pat in patterns) {
+    m <- regexpr(pat, x, perl = TRUE)
+    if (m[1] != -1L) {
+      hit <- regmatches(x, m)
+      return(list(
+        label = gc_squish(sub(pat, "\\1", hit, perl = TRUE)),
+        rest = sub(pat, "", x, perl = TRUE)
+      ))
+    }
+  }
+  list(label = NA_character_, rest = x)
+}
+
+#' Separa o rótulo do vértice (texto ou número de planilha) do resto da linha
+#'
+#' @param text linha como veio do usuário.
+#' @param extractor leitor de rótulos textuais (`gc_extract_label` ou
+#'   `gc_extract_traverse_label`).
+#' @return list(label, rest) com o restante já normalizado por `gc_squish()`.
+gc_split_line_label <- function(text, extractor = gc_extract_label) {
+  num <- gc_extract_numeric_label(text)
+  x <- gc_squish(if (is.na(num$label)) text else num$rest)
+  if (!is.na(num$label)) {
+    return(list(label = num$label, rest = x))
+  }
+  extractor(x)
+}
+
+# -----------------------------------------------------------------------------
 # Letras de eixo (E/N/X/Y) na frente dos números
 # -----------------------------------------------------------------------------
 gc_extract_utm_axes <- function(text) {
@@ -147,10 +201,9 @@ gc_parse_utm_line <- function(text, line = NA_integer_, datum = "SIRGAS2000",
                               dec_sep = "auto", order = "auto") {
   issues <- gc_empty_issues()
   raw_line <- text
-  x <- gc_squish(text)
 
-  # 1. rótulo do vértice (P1, V-01, Vértice 2: ...)
-  lab <- gc_extract_label(x)
+  # 1. rótulo do vértice (P1, V-01, Vértice 2:, ou a coluna "1" de planilhas)
+  lab <- gc_split_line_label(text, gc_extract_label)
   x <- lab$rest
 
   # 2. zona UTM na própria linha (depois do rótulo, em qualquer posição)
@@ -410,7 +463,7 @@ gc_parse_geographic_line <- function(text, line = NA_integer_, datum = "SIRGAS20
   issues <- gc_empty_issues()
   raw_line <- text
 
-  lab <- gc_extract_label(gc_squish(text))
+  lab <- gc_split_line_label(text, gc_extract_label)
   x <- lab$rest
 
   groups <- gc_split_by_hemisphere(x)
